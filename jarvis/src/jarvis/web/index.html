@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>J.A.R.V.I.S. | Personal Voice & Memory Agent</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .pulse-animation {
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.7); }
+      70% { transform: scale(1.08); box-shadow: 0 0 0 15px rgba(6, 182, 212, 0); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(6, 182, 212, 0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur px-6 py-4 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center space-x-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center shadow-lg shadow-cyan-500/20 font-bold text-lg text-white">
+        J
+      </div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+          J.A.R.V.I.S.
+          <span class="text-xs bg-cyan-950 text-cyan-400 border border-cyan-800 px-2 py-0.5 rounded-full font-mono">Personal AI Agent</span>
+        </h1>
+        <p class="text-xs text-slate-400">Intelligent Voice, Language & Memory Assistant</p>
+      </div>
+    </div>
+
+    <!-- Active Model Pill (Top Bar) -->
+    <div class="hidden md:flex items-center gap-2 px-3 py-1.5 bg-slate-800/80 border border-slate-700/80 rounded-xl text-xs">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="text-slate-400 font-medium">Model:</span>
+      <span id="headerModelBadge" class="font-mono text-cyan-300 font-semibold truncate max-w-[200px]">google/gemini-2.5-flash</span>
+    </div>
+
+    <!-- View Switcher Tabs & Live Speaking Pill -->
+    <div class="flex items-center gap-3">
+      <!-- Live Speaking Banner Pill -->
+      <div id="speakingPill" class="hidden items-center gap-2 bg-rose-950/80 border border-rose-700/80 px-3 py-1.5 rounded-xl text-xs text-rose-200 shadow-lg shadow-rose-950/40">
+        <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+        <span class="font-medium">Speaking...</span>
+        <button onclick="stopSpeaking()" class="ml-1 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white px-2 py-0.5 rounded-lg text-[11px] font-bold transition flex items-center gap-1">
+          <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+          Stop
+        </button>
+      </div>
+
+      <div class="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700">
+        <button id="tabChatBtn" onclick="switchTab('chat')" class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-cyan-500 text-slate-950 shadow transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
+          Voice & Chat
+        </button>
+        <button id="tabConfigBtn" onclick="switchTab('config')" class="px-4 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 rounded-lg transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+          Configuration
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main View Container -->
+  <main class="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 flex flex-col">
+
+    <!-- VIEW 1: CHAT & VOICE INTERFACE -->
+    <div id="viewChat" class="flex-1 flex flex-col bg-slate-900/50 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl relative">
+      
+      <!-- Chat Sub-Header Info Bar -->
+      <div class="px-6 py-2.5 bg-slate-900/90 border-b border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+        <div class="flex items-center gap-2">
+          <span class="text-slate-500 font-medium">Provider:</span>
+          <span id="chatProviderBadge" class="font-semibold text-slate-200 uppercase font-mono">OpenRouter</span>
+          <span class="text-slate-700">|</span>
+          <span class="text-slate-500 font-medium">LLM:</span>
+          <span id="chatModelBadge" class="font-mono text-cyan-400 font-medium truncate max-w-[160px]">google/gemini-2.5-flash</span>
+          <span class="text-slate-700">|</span>
+          <span class="text-slate-500 font-medium">STT:</span>
+          <span id="chatSttBadge" class="font-mono text-emerald-400 font-medium truncate max-w-[130px]">parakeet-tdt</span>
+        </div>
+        <div class="flex items-center gap-1.5 font-mono text-[11px] text-slate-500">
+          <span class="text-slate-600">Workspace:</span>
+          <span id="workspaceBadge" class="text-slate-400 truncate max-w-[200px]">~/.jarvis</span>
+        </div>
+      </div>
+
+      <!-- Messages Scroll Area -->
+      <div id="messagesList" class="flex-1 overflow-y-auto p-6 space-y-5">
+        <!-- Welcome Message -->
+        <div class="flex items-start space-x-3">
+          <div class="w-8 h-8 rounded-lg bg-cyan-600 flex items-center justify-center text-xs font-bold text-white shrink-0 mt-1">
+            J
+          </div>
+          <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl rounded-tl-sm px-4 py-3 max-w-xl text-sm leading-relaxed">
+            Hello! I am J.A.R.V.I.S., your personal AI assistant. How may I help you today?
+            <div class="mt-2 text-xs text-cyan-400 font-medium">👉 Click the microphone button below to speak, or type your message!</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Voice / Status Banner -->
+      <div id="statusBanner" class="hidden px-6 py-2 bg-slate-800/80 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-300">
+        <div class="flex items-center gap-2">
+          <span id="statusIndicatorDot" class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
+          <span id="statusText">Listening to your voice...</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <button id="bannerStopBtn" onclick="stopSpeaking()" class="hidden px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold items-center gap-1 shadow transition active:scale-95">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+            Stop Voice
+          </button>
+          <div id="recordingTimer" class="font-mono text-cyan-400">00:00</div>
+        </div>
+      </div>
+
+      <!-- Controls & Input Area -->
+      <div class="p-4 bg-slate-900/90 border-t border-slate-800 flex items-center gap-3">
+        
+        <!-- Big Voice Mic Button -->
+        <button id="micBtn" onclick="toggleRecording()" title="Click to Speak" class="w-12 h-12 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white flex items-center justify-center shrink-0 shadow-lg shadow-cyan-600/30 transition active:scale-95">
+          <svg id="micIcon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path></svg>
+        </button>
+
+        <!-- Stop Speaking Quick Button (Visible when Jarvis is speaking) -->
+        <button id="quickStopBtn" onclick="stopSpeaking()" title="Stop Voice Speaking" class="hidden px-3.5 h-12 rounded-xl bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center gap-1.5 shrink-0 shadow-lg shadow-rose-600/30 transition text-xs font-bold active:scale-95">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+          <span>Stop Voice</span>
+        </button>
+
+        <!-- Text Input Form -->
+        <form onsubmit="handleTextSubmit(event)" class="flex-1 flex gap-2">
+          <input id="textInput" type="text" placeholder="Speak with mic or type in English..." class="flex-1 bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-500 text-slate-100 placeholder-slate-500">
+          <button type="submit" class="px-5 py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-slate-600 text-cyan-400 font-medium text-sm rounded-xl transition flex items-center gap-1.5">
+            <span>Send</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- VIEW 2: GENERIC CONFIGURATION -->
+    <div id="viewConfig" class="hidden flex-1 bg-slate-900/50 border border-slate-800 rounded-2xl p-6 overflow-y-auto space-y-6">
+      
+      <!-- Configuration Banner with Workspace Info -->
+      <div class="bg-gradient-to-r from-cyan-950/40 to-slate-900 border border-cyan-900/40 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            System & Engine Configuration
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Model-agnostic settings managed here and persisted to your central workspace.</p>
+        </div>
+        <div class="px-3 py-1.5 bg-slate-900 border border-slate-700/80 rounded-lg text-xs font-mono text-cyan-300 flex items-center gap-2">
+          <span>📁 Workspace:</span>
+          <span id="cfgWorkspacePath" class="text-slate-200">~/.jarvis</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        <!-- LLM Provider Settings Card (Generic) -->
+        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-cyan-300 flex items-center gap-2">
+              ⚡ LLM Engine Configuration
+            </h3>
+            <span class="text-[11px] font-mono bg-cyan-950 text-cyan-400 border border-cyan-800 px-2 py-0.5 rounded">Core Reasoning</span>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Provider API Key (OpenRouter)</label>
+            <div class="relative">
+              <input id="cfgApiKey" type="password" placeholder="sk-or-v1-..." class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-3 pr-10 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+              <button type="button" onclick="togglePasswordVisibility('cfgApiKey')" class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-200">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+              </button>
+            </div>
+            <span id="cfgApiKeyMasked" class="text-[11px] text-slate-500 mt-1 block">Saved Key: Checking...</span>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Select Preset LLM</label>
+            <select id="cfgModelPreset" onchange="onModelPresetChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="thinkingmachines/inkling-2-mini">thinkingmachines/inkling-2-mini (Ultra Fast)</option>
+              <option value="google/gemini-2.5-flash">google/gemini-2.5-flash (Fast & Capable)</option>
+              <option value="anthropic/claude-3.5-sonnet">anthropic/claude-3.5-sonnet (High Intelligence)</option>
+              <option value="meta-llama/llama-3.3-70b-instruct">meta-llama/llama-3.3-70b-instruct (Open Weights)</option>
+              <option value="openai/gpt-4o-mini">openai/gpt-4o-mini (Lightweight)</option>
+              <option value="deepseek/deepseek-r1">deepseek/deepseek-r1 (Reasoning)</option>
+              <option value="custom">-- Custom LLM Model ID --</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Active LLM Model ID (llm_model)</label>
+            <input id="cfgLlmModel" type="text" placeholder="e.g. google/gemini-2.5-flash" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+            <span class="text-[11px] text-slate-500 mt-1 block">You can paste any valid LLM model ID here.</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Max Output Tokens</label>
+              <input id="cfgMaxTokens" type="number" min="200" max="8000" step="100" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Temperature (0 - 1)</label>
+              <input id="cfgTemperature" type="number" min="0" max="1" step="0.1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+            </div>
+          </div>
+        </div>
+
+        <!-- Voice Engines Configuration (Generic) -->
+        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-cyan-300 flex items-center gap-2">
+              🎙️ Voice Engines Configuration
+            </h3>
+            <span class="text-[10px] font-mono bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded">Generic Setup</span>
+          </div>
+
+          <!-- Speech-to-Text STT (Generic) -->
+          <div class="space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">STT Engine</label>
+                <input id="cfgSttEngine" type="text" placeholder="parakeet-tdt" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">STT Model ID</label>
+                <input id="cfgSttModel" type="text" placeholder="parakeet-tdt-0.6b-v2-int8" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">STT Storage Directory</label>
+              <input id="cfgSttModelDir" type="text" placeholder="~/.jarvis/models/stt" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+            </div>
+          </div>
+
+          <!-- Text-to-Speech TTS (Generic) -->
+          <div class="space-y-2 pt-2 border-t border-slate-700/50">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">TTS Engine</label>
+                <input id="cfgTtsEngine" type="text" placeholder="edge-tts" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">TTS Voice ID</label>
+                <select id="cfgTtsVoice" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="en-US-BrianMultilingualNeural">en-US-BrianMultilingualNeural (Natural Male)</option>
+                  <option value="en-US-GuyNeural">en-US-GuyNeural (Direct Male)</option>
+                  <option value="en-US-ChristopherNeural">en-US-ChristopherNeural (Rich Tone)</option>
+                  <option value="en-US-AriaNeural">en-US-AriaNeural (Clear Female)</option>
+                  <option value="en-IN-PrabhatNeural">en-IN-PrabhatNeural (Indian English Male)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-2 border-t border-slate-700/50">
+            <div>
+              <div class="text-xs font-medium text-slate-200">Auto-Speak Spoken Replies</div>
+              <div class="text-xs text-slate-400">Synthesize voice response automatically</div>
+            </div>
+            <input id="cfgAutoTTS" type="checkbox" checked class="w-4 h-4 accent-cyan-500 rounded cursor-pointer">
+          </div>
+        </div>
+
+        <!-- Long-Term Memory / MCP Card -->
+        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-5 space-y-4 md:col-span-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-cyan-300 flex items-center gap-2">
+              🧠 Remote Memory MCP Server
+            </h3>
+            <span id="mcpStatusBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-amber-950 text-amber-400 border border-amber-800 font-mono">Ready for URL</span>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Deployed MCP URL (SSE / HTTP)</label>
+            <input id="cfgMcpUrl" type="text" placeholder="https://your-deployed-strata-mcp.app/sse" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+            <span class="text-xs text-slate-500 mt-1 block">Paste your deployed MCP server endpoint here to activate full autonomous recall & ingestion.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-4 border-t border-slate-800">
+        <span class="text-xs text-slate-500">Config file: <code id="cfgFilePathDisplay" class="text-slate-400">~/.jarvis/config.json</code></span>
+        <button onclick="saveConfiguration()" class="px-6 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 active:scale-95 text-white font-medium text-sm rounded-xl shadow-lg shadow-cyan-600/20 transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+          Save Configuration to Workspace
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Audio Player (Hidden) -->
+  <audio id="audioPlayer" class="hidden"></audio>
+
+  <script>
+    let isRecording = false;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recordTimerInterval = null;
+    let recordStartTime = 0;
+
+    // View Switching
+    function switchTab(tab) {
+      const viewChat = document.getElementById('viewChat');
+      const viewConfig = document.getElementById('viewConfig');
+      const tabChatBtn = document.getElementById('tabChatBtn');
+      const tabConfigBtn = document.getElementById('tabConfigBtn');
+
+      if (tab === 'chat') {
+        viewChat.classList.remove('hidden');
+        viewConfig.classList.add('hidden');
+        tabChatBtn.className = "px-4 py-1.5 text-xs font-semibold rounded-lg bg-cyan-500 text-slate-950 shadow transition flex items-center gap-2";
+        tabConfigBtn.className = "px-4 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 rounded-lg transition flex items-center gap-2";
+      } else {
+        viewChat.classList.add('hidden');
+        viewConfig.classList.remove('hidden');
+        tabConfigBtn.className = "px-4 py-1.5 text-xs font-semibold rounded-lg bg-cyan-500 text-slate-950 shadow transition flex items-center gap-2";
+        tabChatBtn.className = "px-4 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 rounded-lg transition flex items-center gap-2";
+        loadConfiguration();
+      }
+    }
+
+    // Toggle Microphone Recording
+    async function toggleRecording() {
+      stopSpeaking();
+
+      if (isRecording) {
+        stopRecording();
+      } else {
+        startRecording();
+      }
+    }
+
+    async function startRecording() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = async () => {
+          const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+          stream.getTracks().forEach(track => track.stop());
+          await sendAudioForInteraction(audioBlob);
+        };
+
+        mediaRecorder.start();
+        isRecording = true;
+
+        // UI Updates
+        document.getElementById('micBtn').classList.add('pulse-animation', 'from-rose-600', 'to-red-600');
+        document.getElementById('statusBanner').classList.remove('hidden');
+        document.getElementById('statusText').innerText = "Listening to your voice...";
+        document.getElementById('statusIndicatorDot').className = "w-2.5 h-2.5 rounded-full bg-rose-400 animate-ping";
+
+        recordStartTime = Date.now();
+        recordTimerInterval = setInterval(() => {
+          const elapsed = Math.floor((Date.now() - recordStartTime) / 1000);
+          const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+          const secs = String(elapsed % 60).padStart(2, '0');
+          document.getElementById('recordingTimer').innerText = `${mins}:${secs}`;
+        }, 1000);
+
+      } catch (err) {
+        alert("Microphone permission denied or audio device not found: " + err.message);
+      }
+    }
+
+    function stopRecording() {
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+      isRecording = false;
+      clearInterval(recordTimerInterval);
+      document.getElementById('micBtn').classList.remove('pulse-animation', 'from-rose-600', 'to-red-600');
+      document.getElementById('statusText').innerText = "Processing Speech-to-Text & LLM...";
+      document.getElementById('statusIndicatorDot').className = "w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse";
+    }
+
+    // Send Audio to Server
+    async function sendAudioForInteraction(audioBlob) {
+      const formData = new FormData();
+      formData.append('audio', audioBlob, 'voice_input.webm');
+
+      try {
+        const res = await fetch('/api/v1/voice/interact', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await res.json();
+        document.getElementById('statusBanner').classList.add('hidden');
+
+        if (data.transcript) {
+          appendUserMessage(data.transcript, data.detected_language, data.timing || data.audio_metrics);
+        }
+        if (data.response) {
+          appendAssistantMessage(data.response, data.memory_updates, data.audio_base64, data.timing);
+        }
+      } catch (err) {
+        document.getElementById('statusBanner').classList.add('hidden');
+        appendAssistantMessage("⚠️ Error processing voice request: " + err.message, [], null, null);
+      }
+    }
+
+    // Handle Text Input Submission
+    async function handleTextSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('textInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      appendUserMessage(text, null, null);
+      input.value = '';
+
+      document.getElementById('statusBanner').classList.remove('hidden');
+      document.getElementById('statusText').innerText = "Jarvis is reasoning...";
+      document.getElementById('statusIndicatorDot').className = "w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse";
+
+      try {
+        const res = await fetch('/api/v1/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text })
+        });
+        const data = await res.json();
+        document.getElementById('statusBanner').classList.add('hidden');
+        appendAssistantMessage(data.response, data.memory_updates, data.audio_base64, data.timing);
+      } catch (err) {
+        document.getElementById('statusBanner').classList.add('hidden');
+        appendAssistantMessage("⚠️ Error: " + err.message, [], null, null);
+      }
+    }
+
+    // Comprehensive Timing Chip Generator
+    function generateTimingChip(timing, isVoice = false) {
+      if (!timing) return '';
+      
+      const sttMs = timing.stt_ms !== undefined ? timing.stt_ms : (timing.latency_ms || null);
+      const llmMs = timing.llm_ms !== undefined ? timing.llm_ms : null;
+      const ttsMs = timing.tts_ms !== undefined ? timing.tts_ms : null;
+      const totalMs = timing.total_ms !== undefined ? timing.total_ms : null;
+      const durationSec = timing.duration_sec !== undefined ? timing.duration_sec : null;
+      const rtf = timing.rtf !== undefined ? timing.rtf : null;
+
+      let parts = [];
+
+      if (durationSec && durationSec > 0) {
+        parts.push(`<span class="text-slate-300 font-medium">🎙️ Audio: <b class="text-white">${durationSec}s</b></span>`);
+      }
+      if (sttMs !== null && sttMs > 0) {
+        parts.push(`<span class="text-cyan-300 font-medium">⚡ STT: <b class="text-white">${sttMs}ms</b></span>`);
+      }
+      if (rtf !== null && rtf > 0) {
+        parts.push(`<span class="text-slate-400 font-medium">RTF: <b class="text-cyan-200">${rtf}x</b></span>`);
+      }
+      if (llmMs !== null && llmMs > 0) {
+        parts.push(`<span class="text-emerald-300 font-medium">🤖 LLM: <b class="text-white">${llmMs}ms</b></span>`);
+      }
+      if (ttsMs !== null && ttsMs > 0) {
+        parts.push(`<span class="text-purple-300 font-medium">🔊 TTS: <b class="text-white">${ttsMs}ms</b></span>`);
+      }
+      if (totalMs !== null && totalMs > 0) {
+        const totalStr = totalMs >= 1000 ? `${(totalMs / 1000).toFixed(2)}s` : `${totalMs}ms`;
+        parts.push(`<span class="text-amber-300 font-semibold">⏱️ Total: <b class="text-white">${totalStr}</b></span>`);
+      }
+
+      if (parts.length === 0) return '';
+
+      return `
+        <div class="mt-2.5 inline-flex flex-wrap items-center gap-2 text-[11px] font-mono bg-slate-950/70 border border-slate-700/80 px-3 py-1.5 rounded-lg shadow-sm">
+          ${parts.join('<span class="text-slate-600">|</span>')}
+        </div>
+      `;
+    }
+
+    function appendUserMessage(text, lang, timing) {
+      const list = document.getElementById('messagesList');
+      const msgDiv = document.createElement('div');
+      msgDiv.className = "flex items-start justify-end space-x-3";
+
+      const timingHtml = generateTimingChip(timing, true);
+
+      msgDiv.innerHTML = `
+        <div class="bg-cyan-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 max-w-xl text-sm leading-relaxed shadow">
+          ${escapeHtml(text)}
+          ${timingHtml}
+        </div>
+      `;
+      list.appendChild(msgDiv);
+      list.scrollTop = list.scrollHeight;
+    }
+
+    function appendAssistantMessage(text, memoryUpdates, audioBase64, timing) {
+      const list = document.getElementById('messagesList');
+      const msgDiv = document.createElement('div');
+      msgDiv.className = "flex items-start space-x-3";
+
+      let memoryChipsHtml = '';
+      if (memoryUpdates && memoryUpdates.length > 0) {
+        memoryChipsHtml = memoryUpdates.map(m => `
+          <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-cyan-950/80 text-cyan-300 border border-cyan-800/80">
+            <span>🧠 Memory Stored:</span>
+            <span>${escapeHtml(m)}</span>
+          </div>
+        `).join('');
+      }
+
+      let audioButtonHtml = '';
+      if (audioBase64) {
+        audioButtonHtml = `
+          <button onclick="playAudioFromBase64('${audioBase64}')" class="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs bg-slate-700/80 hover:bg-slate-700 text-cyan-300 border border-slate-600 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            Replay Voice
+          </button>
+        `;
+      }
+
+      const timingHtml = generateTimingChip(timing, false);
+
+      msgDiv.innerHTML = `
+        <div class="w-8 h-8 rounded-lg bg-cyan-600 flex items-center justify-center text-xs font-bold text-white shrink-0 mt-1">
+          J
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl rounded-tl-sm px-4 py-3 max-w-xl text-sm leading-relaxed">
+          ${escapeHtml(text)}
+          ${memoryChipsHtml}
+          ${timingHtml}
+          ${audioButtonHtml}
+        </div>
+      `;
+      list.appendChild(msgDiv);
+      list.scrollTop = list.scrollHeight;
+
+      if (audioBase64 && document.getElementById('cfgAutoTTS').checked) {
+        playAudioFromBase64(audioBase64);
+      }
+    }
+
+    function playAudioFromBase64(b64) {
+      const player = document.getElementById('audioPlayer');
+      player.src = `data:audio/mp3;base64,${b64}`;
+      player.play().then(() => {
+        updateSpeakingUI(true);
+      }).catch(e => {
+        console.log("Auto-play prevented by browser policy", e);
+        updateSpeakingUI(false);
+      });
+    }
+
+    function stopSpeaking() {
+      const player = document.getElementById('audioPlayer');
+      if (player) {
+        player.pause();
+        player.currentTime = 0;
+      }
+      updateSpeakingUI(false);
+    }
+
+    function updateSpeakingUI(isSpeaking) {
+      const speakingPill = document.getElementById('speakingPill');
+      const quickStopBtn = document.getElementById('quickStopBtn');
+      const bannerStopBtn = document.getElementById('bannerStopBtn');
+      const statusBanner = document.getElementById('statusBanner');
+      const statusText = document.getElementById('statusText');
+      const statusIndicatorDot = document.getElementById('statusIndicatorDot');
+
+      if (isSpeaking) {
+        if (speakingPill) {
+          speakingPill.classList.remove('hidden');
+          speakingPill.classList.add('flex');
+        }
+        if (quickStopBtn) quickStopBtn.classList.remove('hidden');
+        if (bannerStopBtn) {
+          bannerStopBtn.classList.remove('hidden');
+          bannerStopBtn.classList.add('inline-flex');
+        }
+        if (statusBanner) statusBanner.classList.remove('hidden');
+        if (statusText) statusText.innerText = "Jarvis is speaking...";
+        if (statusIndicatorDot) statusIndicatorDot.className = "w-2.5 h-2.5 rounded-full bg-rose-400 animate-ping";
+      } else {
+        if (speakingPill) {
+          speakingPill.classList.add('hidden');
+          speakingPill.classList.remove('flex');
+        }
+        if (quickStopBtn) quickStopBtn.classList.add('hidden');
+        if (bannerStopBtn) {
+          bannerStopBtn.classList.add('hidden');
+          bannerStopBtn.classList.remove('inline-flex');
+        }
+        if (!isRecording && statusBanner) {
+          statusBanner.classList.add('hidden');
+        }
+      }
+    }
+
+    // Audio Player Listeners
+    const audioEl = document.getElementById('audioPlayer');
+    if (audioEl) {
+      audioEl.onended = () => updateSpeakingUI(false);
+      audioEl.onpause = () => updateSpeakingUI(false);
+    }
+
+    // Model Preset Selector Listener
+    function onModelPresetChange() {
+      const preset = document.getElementById('cfgModelPreset').value;
+      if (preset !== "custom") {
+        document.getElementById('cfgLlmModel').value = preset;
+      }
+    }
+
+    function togglePasswordVisibility(inputId) {
+      const el = document.getElementById(inputId);
+      el.type = el.type === "password" ? "text" : "password";
+    }
+
+    // Load and Save Generic Configuration (Workspace-backed)
+    async function loadConfiguration() {
+      try {
+        const res = await fetch('/api/v1/config');
+        const data = await res.json();
+
+        // Generic settings
+        const activeLlm = data.llm_model || 'google/gemini-2.5-flash';
+        const activeSttEngine = data.stt_engine || 'parakeet-tdt';
+        const activeSttModel = data.stt_model || 'parakeet-tdt-0.6b-v2-int8';
+        const activeTtsEngine = data.tts_engine || 'edge-tts';
+        const activeTtsVoice = data.tts_voice || 'en-US-BrianMultilingualNeural';
+
+        // Update badges across the UI
+        document.getElementById('headerModelBadge').innerText = activeLlm;
+        document.getElementById('chatModelBadge').innerText = activeLlm;
+        document.getElementById('chatProviderBadge').innerText = data.provider || 'OpenRouter';
+        document.getElementById('chatSttBadge').innerText = activeSttEngine;
+
+        const wsDir = data.workspace_dir || '~/.jarvis';
+        document.getElementById('workspaceBadge').innerText = wsDir;
+        document.getElementById('cfgWorkspacePath').innerText = wsDir;
+        document.getElementById('cfgFilePathDisplay').innerText = `${wsDir}/config.json`;
+
+        // Populate Config Form
+        document.getElementById('cfgApiKeyMasked').innerText = `Saved Key: ${data.openrouter_api_key_masked || 'Not set'}`;
+        document.getElementById('cfgLlmModel').value = activeLlm;
+
+        // Match or select custom in preset dropdown
+        const presetDropdown = document.getElementById('cfgModelPreset');
+        let matched = false;
+        for (let opt of presetDropdown.options) {
+          if (opt.value === activeLlm) {
+            presetDropdown.value = activeLlm;
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) presetDropdown.value = "custom";
+
+        document.getElementById('cfgMaxTokens').value = data.max_tokens || 1500;
+        document.getElementById('cfgTemperature').value = data.temperature !== undefined ? data.temperature : 0.7;
+
+        document.getElementById('cfgSttEngine').value = activeSttEngine;
+        document.getElementById('cfgSttModel').value = activeSttModel;
+        document.getElementById('cfgSttModelDir').value = data.stt_model_dir || `${wsDir}/models/stt`;
+
+        document.getElementById('cfgTtsEngine').value = activeTtsEngine;
+        document.getElementById('cfgTtsVoice').value = activeTtsVoice;
+
+        document.getElementById('cfgMcpUrl').value = data.mcp_server_url || '';
+        document.getElementById('cfgAutoTTS').checked = data.auto_tts_enabled !== false;
+      } catch (err) {
+        console.error("Failed to load config:", err);
+      }
+    }
+
+    async function saveConfiguration() {
+      const payload = {
+        llm_model: document.getElementById('cfgLlmModel').value.trim() || 'google/gemini-2.5-flash',
+        max_tokens: parseInt(document.getElementById('cfgMaxTokens').value, 10) || 1500,
+        temperature: parseFloat(document.getElementById('cfgTemperature').value) || 0.7,
+        stt_engine: document.getElementById('cfgSttEngine').value.trim() || 'parakeet-tdt',
+        stt_model: document.getElementById('cfgSttModel').value.trim() || 'parakeet-tdt-0.6b-v2-int8',
+        stt_model_dir: document.getElementById('cfgSttModelDir').value.trim(),
+        tts_engine: document.getElementById('cfgTtsEngine').value.trim() || 'edge-tts',
+        tts_voice: document.getElementById('cfgTtsVoice').value,
+        mcp_server_url: document.getElementById('cfgMcpUrl').value.trim(),
+        auto_tts_enabled: document.getElementById('cfgAutoTTS').checked,
+      };
+
+      const apiKey = document.getElementById('cfgApiKey').value.trim();
+      if (apiKey) payload.openrouter_api_key = apiKey;
+
+      try {
+        const res = await fetch('/api/v1/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        
+        // Update active badges immediately
+        document.getElementById('headerModelBadge').innerText = payload.llm_model;
+        document.getElementById('chatModelBadge').innerText = payload.llm_model;
+
+        alert("Configuration saved and persisted to workspace: ~/.jarvis/config.json");
+        document.getElementById('cfgApiKey').value = '';
+        loadConfiguration();
+      } catch (err) {
+        alert("Failed to save config: " + err.message);
+      }
+    }
+
+    function escapeHtml(string) {
+      return String(string).replace(/[&<>"'`=\/]/g, function (s) {
+        return ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+          '/': '&#x2F;',
+          '`': '&#x60;',
+          '=': '&#x3D;'
+        })[s];
+      });
+    }
+
+    // Auto load configuration on startup
+    loadConfiguration();
+  </script>
+</body>
+</html>

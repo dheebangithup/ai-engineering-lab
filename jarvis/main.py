@@ -1,53 +1,31 @@
 """
-J.A.R.V.I.S. Main Entry Point.
-Initializes the complete agent system across all layers and runs an interactive loop or demonstration.
+J.A.R.V.I.S. Personal AI Voice & Memory Agent Application Entrypoint.
+Starts the FastAPI server with Web UI and Voice API on port 8000.
+Pre-warms local models in memory for zero cold-start latency.
 """
 
-import asyncio
-import os
 import sys
-from jarvis import config
-from jarvis.core.jarvis import Jarvis
-from jarvis.core.schemas import JarvisRequest
-from jarvis.logger import get_logger, setup_logging
-
-setup_logging()
-logger = get_logger("jarvis.main")
+import uvicorn
+from jarvis.config import get_settings
 
 
-async def run_jarvis_demo() -> None:
-    """Run an end-to-end demonstration of the J.A.R.V.I.S. orchestrator."""
-    jarvis = Jarvis()
-    await jarvis.initialize()
+def main():
+    settings = get_settings()
+    print("=" * 65)
+    print(" 🤖 J.A.R.V.I.S. Voice & Memory Agent Online")
+    print(f" 🌐 Web UI & API Gateway: http://localhost:{settings.port}")
+    print(f" ⚡ LLM Engine: {settings.provider} / {settings.llm_model}")
+    print(f" 🎙️ STT Engine: {settings.stt_engine} [{settings.stt_model}]")
+    print(f" 🔊 TTS Engine: {settings.tts_engine} ({settings.tts_voice})")
+    print(f" 🧠 Orchestrator: LangGraph StateGraph")
+    print("=" * 65)
 
-    print("\n" + "=" * 60)
-    print(" 🤖 J.A.R.V.I.S. — Personal AI Engineering Partner Online")
-    print("=" * 60)
-    print(f"Workspace: {jarvis.workspace.root_dir}")
-    print(f"Active Providers: {jarvis.provider_gateway.list_active_providers()}")
-    print(f"Registered Tools: {len(jarvis.tools_gateway.registry)} tools across categories: {jarvis.tools_gateway.registry.list_categories()}")
-    print("=" * 60 + "\n")
-
-    test_queries = [
-        "Hi Jarvis, are all systems operational?",
-        "Inspect the files in our workspace and list what you find",
-    ]
-
-    for q in test_queries:
-        print(f"\n💬 User: {q}")
-        response = await jarvis.process(JarvisRequest(query=q))
-        print(f"🧠 Classification: complexity={response.classification.complexity.value}, intent={response.classification.intent.value}")
-        print(f"🤖 Agent Used:    {response.agent_used} (model: {response.model_used or 'N/A'}, provider: {response.provider_used or 'N/A'})")
-        if response.tools_used:
-            print(f"🔧 Tools Invoked: {response.tools_used}")
-        print(f"\n🎙️ J.A.R.V.I.S.:\n{response.answer}\n")
-        print("-" * 60)
-
-    await jarvis.shutdown()
-
-
-def main() -> None:
-    asyncio.run(run_jarvis_demo())
+    uvicorn.run(
+        "jarvis.api.server:app",
+        host=settings.host,
+        port=settings.port,
+        reload=False,
+    )
 
 
 if __name__ == "__main__":
