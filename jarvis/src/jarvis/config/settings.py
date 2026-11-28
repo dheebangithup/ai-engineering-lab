@@ -51,7 +51,7 @@ class JarvisSettings(BaseModel):
 
     # Text-to-Speech (TTS) Engine
     tts_engine: str = Field(default="edge-tts")
-    tts_voice: str = Field(default="en-US-BrianMultilingualNeural")
+    tts_voice: str = Field(default="en-US-GuyNeural")
     auto_tts_enabled: bool = Field(default=True)
 
     # Memory Engine
