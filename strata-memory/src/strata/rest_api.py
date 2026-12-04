@@ -1,14 +1,23 @@
 from contextlib import asynccontextmanager
+import hmac
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import uvicorn
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from strata.config import settings
 from strata.db import close_db_pool, get_db_pool
 from strata.neon_control import maybe_suspend_neon_compute
+from strata.ui_auth import (
+    UI_SESSION_COOKIE,
+    UIAuthMiddleware,
+    create_session_token,
+    is_ui_auth_enabled,
+    verify_session_token,
+)
 from strata.models import (
     DeleteRequest,
     EditRequest,
@@ -60,6 +69,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(UIAuthMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -87,6 +98,61 @@ api_router = APIRouter()
 @app.get("/health")
 async def health_check() -> Dict[str, str]:
     return {"status": "ok", "engine": "strata-memory", "version": "0.1.0"}
+
+
+class UILoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+@api_router.get("/auth/me")
+async def api_auth_me(request: Request) -> Dict[str, Any]:
+    """Returns whether Studio UI login is enabled and whether the current session is valid."""
+    if not is_ui_auth_enabled():
+        return {"auth_required": False, "authenticated": True, "email": None}
+
+    token = request.cookies.get(UI_SESSION_COOKIE)
+    email = verify_session_token(token)
+    return {
+        "auth_required": True,
+        "authenticated": bool(email),
+        "email": email,
+    }
+
+
+@api_router.post("/auth/login")
+async def api_auth_login(req: UILoginRequest, request: Request, response: Response) -> Dict[str, Any]:
+    """Validates email & password against .env credentials and sets an HttpOnly session cookie."""
+    if not is_ui_auth_enabled():
+        return {"authenticated": True, "email": None}
+
+    email_ok = hmac.compare_digest(req.email.strip().lower(), (settings.ui_auth_email or "").strip().lower())
+    pass_ok = hmac.compare_digest(req.password, settings.ui_auth_password or "")
+    if not (email_ok and pass_ok):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    token = create_session_token(settings.ui_auth_email or req.email.strip())
+    is_https = (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    )
+    response.set_cookie(
+        key=UI_SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        max_age=86400 * 7,
+        path="/",
+    )
+    return {"authenticated": True, "email": settings.ui_auth_email}
+
+
+@api_router.post("/auth/logout")
+async def api_auth_logout(response: Response) -> Dict[str, bool]:
+    """Clears the Studio UI session cookie."""
+    response.delete_cookie(key=UI_SESSION_COOKIE, path="/")
+    return {"authenticated": False}
 
 
 @api_router.post("/memory/ingest", response_model=IngestResponse)

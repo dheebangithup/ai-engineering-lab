@@ -237,3 +237,28 @@ BEGIN
     LIMIT match_count;
 END;
 $$ LANGUAGE plpgsql;
+
+-- ============================================================================
+-- 5. BUILT-IN OAUTH 2.1 PERSISTENCE TABLES (FOR GEMINI / CHATGPT CONNECTORS)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id TEXT PRIMARY KEY,
+    data JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS oauth_auth_codes (
+    code TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    data JSONB NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+    token TEXT PRIMARY KEY,
+    token_type TEXT NOT NULL CHECK (token_type IN ('access', 'refresh')),
+    client_id TEXT NOT NULL,
+    paired_token TEXT,
+    data JSONB NOT NULL,
+    expires_at TIMESTAMPTZ
+);

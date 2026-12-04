@@ -5,6 +5,7 @@ venv/
 
 # Environment secrets
 .env
+.strata_oauth_state.json
 
 # Python bytecode & cache
 __pycache__/

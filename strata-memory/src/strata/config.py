@@ -70,6 +70,22 @@ class StrataSettings(BaseSettings):
     mcp_stateless_http: bool = True
     mcp_auth_token: Optional[str] = None
 
+    # MCP OAuth 2.1 Controls (for Gemini Custom Connections & ChatGPT Connectors)
+    mcp_oauth_provider: Optional[str] = None       # "local" | "google" | "auth0" | "github" | "oidc_jwt"
+    mcp_public_url: Optional[str] = None           # Public HTTPS base URL, e.g. "https://memory.example.com"
+    mcp_oauth_local_password: Optional[str] = None # Passcode for built-in "local" OAuth 2.1 login page
+    mcp_oauth_client_id: Optional[str] = None
+    mcp_oauth_client_secret: Optional[str] = None
+    mcp_oauth_issuer_url: Optional[str] = None     # Auth0 config_url / OIDC issuer URL
+    mcp_oauth_jwks_uri: Optional[str] = None       # JWKS URI for "oidc_jwt"
+    mcp_oauth_audience: Optional[str] = None       # Token audience for "auth0" or "oidc_jwt"
+    mcp_oauth_jwt_signing_key: Optional[str] = None  # Secret key for FastMCP OAuth proxy tokens
+
+    # Studio UI & REST API Dashboard Login Controls
+    ui_auth_email: Optional[str] = None
+    ui_auth_password: Optional[str] = None
+    ui_auth_secret: Optional[str] = None
+
     # Memory Lifecycle & Retention Policies (Agent Memory Architect)
     decay_half_life_days: float = 30.0            # 30-day half-life decay on un-reaffirmed facts
     working_memory_max_tokens: int = 2000         # Short-term working context budget cap

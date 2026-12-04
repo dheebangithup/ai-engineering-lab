@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { fetchStats } from './api';
+import { fetchStats, checkAuth, logout } from './api';
 import StatsRibbon from './components/StatsRibbon';
 import EntityGraphView from './components/EntityGraphView';
 import SemanticClusterView from './components/SemanticClusterView';
@@ -10,6 +10,7 @@ import IngestWorkbench from './components/IngestWorkbench';
 import RecallSandbox from './components/RecallSandbox';
 import FeedbackControl from './components/FeedbackControl';
 import WorkingMemoryInspector from './components/WorkingMemoryInspector';
+import LoginScreen from './components/LoginScreen';
 import {
   Share2,
   Sparkles,
@@ -20,7 +21,8 @@ import {
   Search,
   Award,
   Cpu,
-  Database
+  Database,
+  LogOut
 } from 'lucide-react';
 
 const TABS = [
@@ -36,14 +38,41 @@ const TABS = [
 ];
 
 export default function App() {
+  const [authState, setAuthState] = useState({ loading: true, authRequired: false, authenticated: false, email: null });
   const [activeTab, setActiveTab] = useState('entity_graph');
   const [namespace, setNamespace] = useState('default');
   const [stats, setStats] = useState(null);
   const [namespaces, setNamespaces] = useState(['default', 'user_alice', 'coding_assistant']);
 
   useEffect(() => {
-    loadStats();
-  }, [namespace]);
+    verifyAuth();
+  }, []);
+
+  useEffect(() => {
+    if (authState.authenticated) {
+      loadStats();
+    }
+  }, [namespace, authState.authenticated]);
+
+  const verifyAuth = async () => {
+    try {
+      const res = await checkAuth();
+      setAuthState({
+        loading: false,
+        authRequired: res.auth_required,
+        authenticated: res.authenticated,
+        email: res.email,
+      });
+    } catch {
+      // Offline / dev fallback when backend is unreachable
+      setAuthState({ loading: false, authRequired: false, authenticated: true, email: null });
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    setAuthState((prev) => ({ ...prev, authenticated: false, email: null }));
+  };
 
   const loadStats = async () => {
     const data = await fetchStats(namespace);
@@ -52,6 +81,24 @@ export default function App() {
       setNamespaces(data.namespaces);
     }
   };
+
+  if (authState.loading) {
+    return (
+      <div className="min-h-screen bg-[#090d16] text-slate-400 flex items-center justify-center text-xs">
+        Checking session...
+      </div>
+    );
+  }
+
+  if (authState.authRequired && !authState.authenticated) {
+    return (
+      <LoginScreen
+        onSuccess={(email) =>
+          setAuthState({ loading: false, authRequired: true, authenticated: true, email })
+        }
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 p-4 md:p-6 max-w-7xl mx-auto flex flex-col justify-between">
@@ -99,6 +146,17 @@ export default function App() {
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
               <span className="font-mono text-slate-200">Neon Postgres</span>
             </div>
+
+            {authState.authRequired && (
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-1.5 bg-card hover:bg-slate-800 px-3 py-1.5 rounded-xl border border-card-border text-slate-300 hover:text-rose-400 transition-all"
+                title={authState.email ? `Signed in as ${authState.email}` : 'Sign out'}
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Logout</span>
+              </button>
+            )}
           </div>
         </header>
 

@@ -1,8 +1,35 @@
 const API_BASE = '/v1';
 
+export async function checkAuth() {
+  const res = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json();
+}
+
+export async function login(email, password) {
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Invalid email or password');
+  }
+  return await res.json();
+}
+
+export async function logout() {
+  await fetch(`${API_BASE}/auth/logout`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+}
+
 export async function fetchStats(namespace = 'default') {
   try {
-    const res = await fetch(`${API_BASE}/ui/stats?namespace=${encodeURIComponent(namespace)}`);
+    const res = await fetch(`${API_BASE}/ui/stats?namespace=${encodeURIComponent(namespace)}`, { credentials: 'include' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (err) {

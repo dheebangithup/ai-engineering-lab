@@ -78,10 +78,133 @@ async def strata_mcp_lifespan(server: FastMCP):
     await maybe_suspend_neon_compute()
 
 
+def build_mcp_auth_provider(cfg: Any = settings) -> Optional[Any]:
+    """Builds an OAuth 2.1 AuthProvider for Gemini Custom Connections & ChatGPT MCP Connectors.
+
+    Supports:
+    - "google": Google Sign-In OAuth 2.1 proxy (DCR + PKCE + /.well-known/oauth-*)
+    - "auth0": Auth0 OAuth 2.1 proxy
+    - "github": GitHub OAuth 2.1 proxy
+    - "oidc_jwt": External OAuth 2.1 Authorization Server via JWKS (RemoteAuthProvider)
+
+    If MCP_AUTH_TOKEN is also set alongside an OAuth provider, wraps both in MultiAuth
+    so static Bearer CLI/script clients continue working alongside OAuth 2.1 connectors.
+    """
+    provider_name = (cfg.mcp_oauth_provider or "").strip().lower()
+    if not provider_name:
+        return None
+
+    if not cfg.mcp_public_url:
+        raise ValueError("MCP_PUBLIC_URL must be set (e.g. https://memory.example.com) when MCP_OAUTH_PROVIDER is enabled.")
+
+    base_url = cfg.mcp_public_url.rstrip("/")
+    oauth_provider: Any
+
+    if provider_name == "local":
+        if not cfg.mcp_oauth_local_password:
+            raise ValueError("MCP_OAUTH_LOCAL_PASSWORD must be set when MCP_OAUTH_PROVIDER='local'.")
+        from strata.local_oauth import StrataLocalOAuthProvider
+
+        oauth_provider = StrataLocalOAuthProvider(
+            base_url=base_url,
+            password=cfg.mcp_oauth_local_password,
+        )
+
+    elif provider_name == "google":
+        if not cfg.mcp_oauth_client_id or not cfg.mcp_oauth_client_secret:
+            raise ValueError("MCP_OAUTH_CLIENT_ID and MCP_OAUTH_CLIENT_SECRET are required for google OAuth.")
+        from fastmcp.server.auth.providers.google import GoogleProvider
+
+        kwargs: Dict[str, Any] = {
+            "client_id": cfg.mcp_oauth_client_id,
+            "client_secret": cfg.mcp_oauth_client_secret,
+            "base_url": base_url,
+        }
+        if cfg.mcp_oauth_jwt_signing_key:
+            kwargs["jwt_signing_key"] = cfg.mcp_oauth_jwt_signing_key
+        oauth_provider = GoogleProvider(**kwargs)
+
+    elif provider_name == "auth0":
+        if not cfg.mcp_oauth_issuer_url or not cfg.mcp_oauth_client_id or not cfg.mcp_oauth_client_secret or not cfg.mcp_oauth_audience:
+            raise ValueError(
+                "MCP_OAUTH_ISSUER_URL (Auth0 config URL), MCP_OAUTH_CLIENT_ID, "
+                "MCP_OAUTH_CLIENT_SECRET, and MCP_OAUTH_AUDIENCE are required for auth0 OAuth."
+            )
+        from fastmcp.server.auth.providers.auth0 import Auth0Provider
+
+        kwargs = {
+            "config_url": cfg.mcp_oauth_issuer_url,
+            "client_id": cfg.mcp_oauth_client_id,
+            "client_secret": cfg.mcp_oauth_client_secret,
+            "audience": cfg.mcp_oauth_audience,
+            "base_url": base_url,
+        }
+        if cfg.mcp_oauth_jwt_signing_key:
+            kwargs["jwt_signing_key"] = cfg.mcp_oauth_jwt_signing_key
+        oauth_provider = Auth0Provider(**kwargs)
+
+    elif provider_name == "github":
+        if not cfg.mcp_oauth_client_id or not cfg.mcp_oauth_client_secret:
+            raise ValueError("MCP_OAUTH_CLIENT_ID and MCP_OAUTH_CLIENT_SECRET are required for github OAuth.")
+        from fastmcp.server.auth.providers.github import GitHubProvider
+
+        kwargs = {
+            "client_id": cfg.mcp_oauth_client_id,
+            "client_secret": cfg.mcp_oauth_client_secret,
+            "base_url": base_url,
+        }
+        if cfg.mcp_oauth_jwt_signing_key:
+            kwargs["jwt_signing_key"] = cfg.mcp_oauth_jwt_signing_key
+        oauth_provider = GitHubProvider(**kwargs)
+
+    elif provider_name == "oidc_jwt":
+        if not cfg.mcp_oauth_jwks_uri or not cfg.mcp_oauth_issuer_url:
+            raise ValueError("MCP_OAUTH_JWKS_URI and MCP_OAUTH_ISSUER_URL are required for oidc_jwt OAuth.")
+        from fastmcp.server.auth import RemoteAuthProvider
+        from fastmcp.server.auth.providers.jwt import JWTVerifier
+
+        verifier = JWTVerifier(
+            jwks_uri=cfg.mcp_oauth_jwks_uri,
+            issuer=cfg.mcp_oauth_issuer_url,
+            audience=cfg.mcp_oauth_audience,
+        )
+        oauth_provider = RemoteAuthProvider(
+            token_verifier=verifier,
+            authorization_servers=[cfg.mcp_oauth_issuer_url],
+            base_url=base_url,
+            resource_name="Strata Memory Engine",
+        )
+
+    else:
+        raise ValueError(
+            f"Unsupported MCP_OAUTH_PROVIDER '{cfg.mcp_oauth_provider}'. "
+            "Supported values: google, auth0, github, oidc_jwt."
+        )
+
+    if cfg.mcp_auth_token:
+        from fastmcp.server.auth import MultiAuth
+        from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
+
+        static_verifier = StaticTokenVerifier(
+            tokens={
+                cfg.mcp_auth_token: {
+                    "client_id": "strata-static-bearer",
+                    "scopes": ["strata:all"],
+                }
+            }
+        )
+        return MultiAuth(server=oauth_provider, verifiers=[static_verifier])
+
+    return oauth_provider
+
+
+_mcp_auth_provider = build_mcp_auth_provider(settings)
+
 mcp = FastMCP(
     name="Strata Memory Engine",
     version="0.1.0",
     lifespan=strata_mcp_lifespan,
+    auth=_mcp_auth_provider,
     instructions="""
 Strata is a 4-pillar cognitive memory engine backed by Neon Serverless PostgreSQL.
 It provides long-term persistence across 4 distinct cognitive layers:
@@ -823,7 +946,7 @@ def main() -> None:
     if args.transport in ("sse", "streamable-http", "http"):
         http_middleware = (
             [Middleware(BearerAuthMiddleware, token=settings.mcp_auth_token, mcp_path=args.path)]
-            if settings.mcp_auth_token
+            if (settings.mcp_auth_token and _mcp_auth_provider is None)
             else None
         )
         app = mcp.http_app(
@@ -837,8 +960,10 @@ def main() -> None:
         from fastapi import FastAPI
         from fastapi.middleware.cors import CORSMiddleware
         from strata.rest_api import api_router
+        from strata.ui_auth import UIAuthMiddleware
 
         v1_app = FastAPI()
+        v1_app.add_middleware(UIAuthMiddleware)
         v1_app.add_middleware(
             CORSMiddleware,
             allow_origins=["*"],
@@ -870,9 +995,14 @@ def main() -> None:
             logger.info("UI dist folder not found; running in headless MCP mode.")
 
         import uvicorn
+        auth_mode = (
+            f"oauth:{settings.mcp_oauth_provider}{'+bearer' if settings.mcp_auth_token else ''}"
+            if _mcp_auth_provider is not None
+            else ("bearer" if settings.mcp_auth_token else "disabled")
+        )
         logger.info(
             f"Starting Strata Unified MCP + Studio UI server (transport={args.transport}, host={args.host}, "
-            f"port={args.port}, path={args.path}, auth={'enabled' if settings.mcp_auth_token else 'disabled'})"
+            f"port={args.port}, path={args.path}, auth={auth_mode})"
         )
         uvicorn.run(
             app,
