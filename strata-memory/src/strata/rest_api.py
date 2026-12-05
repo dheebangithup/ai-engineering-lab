@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from strata.config import settings
 from strata.db import close_db_pool, get_db_pool
 from strata.neon_control import maybe_suspend_neon_compute
+from strata.projector import compute_pca_3d
 from strata.ui_auth import (
     UI_SESSION_COOKIE,
     UIAuthMiddleware,
@@ -435,18 +436,14 @@ async def api_ui_stats(namespace: Optional[str] = None) -> Dict[str, Any]:
         }
 
 
-@api_router.get("/ui/memories")
-async def api_ui_memories(
-    namespace: str = "default",
-    pillar: Optional[str] = None,
-    status: Optional[str] = "all",
-    search: Optional[str] = None,
-    time_range: Optional[str] = "30d",
-    page: int = 1,
-    page_size: int = 25,
-) -> Dict[str, Any]:
-    """Paginated memory inspection with full-text search, date-windowing, and status filters."""
-    pool = await get_db_pool()
+def _build_memory_where_clause(
+    namespace: str,
+    pillar: Optional[str],
+    status: Optional[str],
+    search: Optional[str],
+    time_range: Optional[str],
+) -> tuple[str, List[Any]]:
+    """Build SQL WHERE clause and positional args for memory inspection endpoints."""
     conditions = ["namespace = $1"]
     args: List[Any] = [namespace]
 
@@ -459,7 +456,6 @@ async def api_ui_memories(
     elif status == "superseded":
         conditions.append("(valid_until IS NOT NULL AND valid_until <= NOW())")
 
-    # Time-range windowing
     if time_range == "24h":
         conditions.append("created_at >= NOW() - INTERVAL '24 hours'")
     elif time_range == "7d":
@@ -469,7 +465,6 @@ async def api_ui_memories(
     elif time_range == "90d":
         conditions.append("created_at >= NOW() - INTERVAL '90 days'")
 
-    # Full-text / substring search
     if search and search.strip():
         clean_search = search.strip()
         args.append(clean_search)
@@ -478,7 +473,22 @@ async def api_ui_memories(
             f"(to_tsvector('english', summary) @@ plainto_tsquery('english', ${search_idx}) OR summary ILIKE ('%' || ${search_idx} || '%'))"
         )
 
-    where_clause = " AND ".join(conditions)
+    return " AND ".join(conditions), args
+
+
+@api_router.get("/ui/memories")
+async def api_ui_memories(
+    namespace: str = "default",
+    pillar: Optional[str] = None,
+    status: Optional[str] = "all",
+    search: Optional[str] = None,
+    time_range: Optional[str] = "30d",
+    page: int = 1,
+    page_size: int = 25,
+) -> Dict[str, Any]:
+    """Paginated memory inspection with full-text search, date-windowing, and status filters."""
+    pool = await get_db_pool()
+    where_clause, args = _build_memory_where_clause(namespace, pillar, status, search, time_range)
 
     # Safe pagination bounds
     page = max(1, page)
@@ -532,6 +542,140 @@ async def api_ui_memories(
             "total_pages": total_pages,
             "items": items,
         }
+
+
+@api_router.get("/ui/semantic-projector")
+async def api_ui_semantic_projector(
+    namespace: str = "default",
+    status: Optional[str] = "all",
+    search: Optional[str] = None,
+    time_range: Optional[str] = "30d",
+    limit: int = 1000,
+    sphereize: bool = True,
+) -> Dict[str, Any]:
+    """Project 768-dim semantic embeddings into 3D PCA coordinates for the WebGL projector."""
+    pool = await get_db_pool()
+    safe_limit = max(1, min(2500, limit))
+    where_clause, args = _build_memory_where_clause(namespace, "semantic", status, search, time_range)
+
+    async with pool.acquire() as c:
+        count_row = await c.fetchrow(f"SELECT COUNT(*) as count FROM memories WHERE {where_clause}", *args)
+        total = count_row["count"] if count_row else 0
+
+        args.append(safe_limit)
+        sql = f"""
+            SELECT
+                memory_id, summary, tags, confidence, utility_score,
+                access_count, superseded_by, created_at,
+                CASE WHEN (valid_until IS NULL OR valid_until > NOW()) THEN TRUE ELSE FALSE END as is_active,
+                embedding::text as embedding_text
+            FROM memories
+            WHERE {where_clause}
+            ORDER BY created_at DESC
+            LIMIT ${len(args)};
+        """
+        rows = await c.fetch(sql, *args)
+
+    if not rows:
+        return {
+            "total": total,
+            "count": 0,
+            "method": "pca",
+            "sphereize": sphereize,
+            "variance_explained": [0.0, 0.0, 0.0],
+            "points": [],
+        }
+
+    coords, variance_explained = compute_pca_3d(
+        [r["embedding_text"] for r in rows],
+        sphereize=sphereize,
+    )
+
+    points = []
+    for idx, r in enumerate(rows):
+        points.append({
+            "memory_id": str(r["memory_id"]),
+            "x": round(float(coords[idx, 0]), 5),
+            "y": round(float(coords[idx, 1]), 5),
+            "z": round(float(coords[idx, 2]), 5),
+            "summary": r["summary"],
+            "tags": r["tags"],
+            "confidence": r["confidence"],
+            "utility_score": r["utility_score"],
+            "access_count": r["access_count"],
+            "superseded_by": str(r["superseded_by"]) if r["superseded_by"] else None,
+            "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+            "is_active": r["is_active"],
+        })
+
+    return {
+        "total": total,
+        "count": len(points),
+        "method": "pca",
+        "sphereize": sphereize,
+        "variance_explained": variance_explained,
+        "points": points,
+    }
+
+
+@api_router.get("/ui/semantic-neighbors/{memory_id}")
+async def api_ui_semantic_neighbors(
+    memory_id: str,
+    namespace: str = "default",
+    k: int = 10,
+    include_superseded: bool = True,
+) -> Dict[str, Any]:
+    """Return top-K nearest semantic neighbors using pgvector HNSW cosine distance."""
+    pool = await get_db_pool()
+    safe_k = max(1, min(50, k))
+
+    async with pool.acquire() as c:
+        target = await c.fetchrow(
+            """
+            SELECT memory_id, embedding
+            FROM memories
+            WHERE namespace = $1 AND type = 'semantic' AND memory_id = $2::uuid;
+            """,
+            namespace,
+            memory_id,
+        )
+        if not target:
+            raise HTTPException(status_code=404, detail="Semantic memory not found")
+
+        status_filter = "" if include_superseded else "AND (valid_until IS NULL OR valid_until > NOW())"
+        rows = await c.fetch(
+            f"""
+            SELECT
+                memory_id,
+                summary,
+                tags,
+                (1.0 - (embedding <=> $2)) AS similarity,
+                CASE WHEN (valid_until IS NULL OR valid_until > NOW()) THEN TRUE ELSE FALSE END AS is_active
+            FROM memories
+            WHERE namespace = $1
+              AND type = 'semantic'
+              AND memory_id <> $3::uuid
+              {status_filter}
+            ORDER BY (embedding <=> $2) ASC
+            LIMIT $4;
+            """,
+            namespace,
+            target["embedding"],
+            memory_id,
+            safe_k,
+        )
+
+    neighbors = [
+        {
+            "memory_id": str(r["memory_id"]),
+            "summary": r["summary"],
+            "tags": r["tags"],
+            "similarity": round(float(r["similarity"]), 4),
+            "is_active": r["is_active"],
+        }
+        for r in rows
+    ]
+    return {"memory_id": memory_id, "neighbors": neighbors}
 
 
 @api_router.get("/ui/graph")
