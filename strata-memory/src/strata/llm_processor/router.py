@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 from openai import AsyncOpenAI
 
 from strata.config import settings
+from strata.tracing import wrap_llm_client
 from strata.db import get_db_pool
 from strata.embedder import LocalEmbedder
 from strata.laya import laya_engine
@@ -41,11 +42,13 @@ def get_llm_client() -> AsyncOpenAI:
         curr_loop = None
 
     if _llm_client is None or _llm_client_loop != curr_loop or (curr_loop and curr_loop.is_closed()):
-        _llm_client = AsyncOpenAI(
-            base_url=settings.memory_llm_base_url,
-            api_key=settings.memory_llm_api_key,
-            timeout=settings.memory_llm_timeout_seconds,
-            max_retries=0,
+        _llm_client = wrap_llm_client(
+            AsyncOpenAI(
+                base_url=settings.memory_llm_base_url,
+                api_key=settings.memory_llm_api_key,
+                timeout=settings.memory_llm_timeout_seconds,
+                max_retries=0,
+            )
         )
         _llm_client_loop = curr_loop
     return _llm_client

@@ -3,6 +3,7 @@ import logging
 from typing import List, Optional
 from openai import AsyncOpenAI
 from strata.config import settings
+from strata.tracing import wrap_llm_client
 
 logger = logging.getLogger("strata.embedder")
 
@@ -23,9 +24,11 @@ class OllamaEmbedder:
             curr_loop = None
 
         if self._client is None or self._client_loop != curr_loop:
-            self._client = AsyncOpenAI(
-                base_url=settings.embedding_base_url,
-                api_key=settings.embedding_api_key,
+            self._client = wrap_llm_client(
+                AsyncOpenAI(
+                    base_url=settings.embedding_base_url,
+                    api_key=settings.embedding_api_key,
+                )
             )
             self._client_loop = curr_loop
         return self._client

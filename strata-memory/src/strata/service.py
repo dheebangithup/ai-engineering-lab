@@ -46,11 +46,13 @@ from strata.pillars.semantic import (
     delete_semantic,
 )
 from strata.recall import memory_recall_internal
+from strata.tracing import trace_operation
 from strata.working_memory import working_memory
 
 logger = logging.getLogger("strata.service")
 
 
+@trace_operation("strata.memory_ingest", run_type="chain")
 async def svc_memory_ingest(
     raw_text: str,
     namespace: str = "default",
@@ -74,6 +76,7 @@ async def svc_memory_ingest(
     )
 
 
+@trace_operation("strata.memory_recall", run_type="retriever")
 async def svc_memory_recall(
     query: str,
     namespace: str = "default",
@@ -99,6 +102,7 @@ async def svc_memory_recall(
     return await memory_recall_internal(req)
 
 
+@trace_operation("strata.memory_store_explicit", run_type="chain")
 async def svc_memory_store_explicit(
     pillar: Literal["semantic", "episodic", "procedural", "entity"],
     payload: Dict[str, Any],
@@ -168,6 +172,7 @@ async def svc_memory_store_explicit(
         raise ValueError(f"Unknown pillar: {pillar}")
 
 
+@trace_operation("strata.memory_edit", run_type="chain")
 async def svc_memory_edit(
     target_id_or_name: str,
     instruction: str,
@@ -480,6 +485,7 @@ async def svc_memory_delete(
     }
 
 
+@trace_operation("strata.memory_prune", run_type="chain")
 async def svc_memory_prune(
     namespace: str = "default",
     distill_episodes: bool = True,

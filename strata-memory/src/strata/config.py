@@ -86,6 +86,12 @@ class StrataSettings(BaseSettings):
     ui_auth_password: Optional[str] = None
     ui_auth_secret: Optional[str] = None
 
+    # LangSmith Observability & Tracing
+    langsmith_tracing: bool = False
+    langsmith_api_key: Optional[str] = None
+    langsmith_project: str = "strata-memory"
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+
     # Memory Lifecycle & Retention Policies (Agent Memory Architect)
     decay_half_life_days: float = 30.0            # 30-day half-life decay on un-reaffirmed facts
     working_memory_max_tokens: int = 2000         # Short-term working context budget cap
