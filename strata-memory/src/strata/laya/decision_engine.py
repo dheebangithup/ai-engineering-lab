@@ -65,19 +65,31 @@ async def ask_laya_model(
             proc.communicate(input=text.encode("utf-8")),
             timeout=timeout_sec,
         )
-        output = stdout.decode("utf-8").strip()
+        output = stdout.decode("utf-8", errors="ignore").strip()
 
-        # Parse output format e.g. "yes  97%" or "episodic  77%"
+        # Strip ANSI escape codes and braille spinner characters emitted by Ollama CLI
+        output = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", output)
+        output = re.sub(r"[\u2800-\u28ff]+", " ", output).strip()
+
+        # Parse output format e.g. "yes  97%" or "semantic_entity  46%"
         if output:
-            parts = output.split()
-            label = parts[0]
+            label: Optional[str] = None
             conf = 0.8
-            if len(parts) > 1 and parts[1].endswith("%"):
-                try:
-                    conf = float(parts[1].rstrip("%")) / 100.0
-                except ValueError:
-                    pass
-            return label, conf
+            if choices:
+                keys_pattern = "|".join(re.escape(k) for k in sorted(choices.keys(), key=len, reverse=True))
+                m = re.search(rf"\b({keys_pattern})\b(?:\s+(\d+(?:\.\d+)?)%)?", output)
+                if m:
+                    label = m.group(1)
+                    if m.group(2):
+                        conf = float(m.group(2)) / 100.0
+            if label is None:
+                m = re.search(r"\b([A-Za-z0-9_]+)\b(?:\s+(\d+(?:\.\d+)?)%)?", output)
+                if m:
+                    label = m.group(1)
+                    if m.group(2):
+                        conf = float(m.group(2)) / 100.0
+            if label is not None:
+                return label, conf
         return None, 0.0
     except Exception as exc:
         logger.debug(f"Local Ollama Laya call skipped/timed out ({exc}). Using in-memory fallback.")
@@ -332,8 +344,24 @@ class LayaDecisionEngine:
             },
         )
 
+    RECALL_INTENT_QUESTION = "Which memory pillars are needed to answer this query?"
+    RECALL_INTENT_CHOICES: Dict[str, str] = {
+        "semantic": "facts, preferences, configs, or general knowledge",
+        "semantic_entity": "people, teams, services, or relationships between entities",
+        "semantic_procedural": "how-to steps, workflows, commands, runbooks, or troubleshooting guides",
+        "semantic_episodic": "past events, incidents, errors, logs, or recent history",
+        "all": "broad overview or spans multiple types",
+    }
+    RECALL_CHOICE_TO_PILLARS: Dict[str, List[str]] = {
+        "semantic": ["semantic"],
+        "semantic_entity": ["semantic", "entity"],
+        "semantic_procedural": ["semantic", "procedural"],
+        "semantic_episodic": ["semantic", "episodic"],
+        "all": ["semantic", "episodic", "procedural", "entity"],
+    }
+
     def classify_query_intent(self, query: str) -> List[str]:
-        """Retrieval Policy Gate: Classifies user query to target only relevant pillars."""
+        """Retrieval Policy Gate (in-memory heuristic): Classifies user query to target only relevant pillars."""
         q_lower = query.lower()
         selected: List[str] = []
 
@@ -358,6 +386,37 @@ class LayaDecisionEngine:
             return ["semantic", "procedural", "entity", "episodic"]
 
         return selected
+
+    async def classify_query_intent_async(
+        self,
+        query: str,
+        mode: Optional[str] = None,
+        timeout_ms: int = 800,
+    ) -> List[str]:
+        """Retrieval Policy Gate (Hybrid): Uses Laya 421M `--choice` model with heuristic fallback."""
+        heuristic_pillars = self.classify_query_intent(query)
+        effective_mode = mode or getattr(settings, "laya_mode", "hybrid")
+
+        if not getattr(settings, "laya_enabled", True) or effective_mode in ("disabled", "in_memory"):
+            return heuristic_pillars
+
+        label, conf = await ask_laya_model(
+            question=self.RECALL_INTENT_QUESTION,
+            text=query,
+            choices=self.RECALL_INTENT_CHOICES,
+            timeout_ms=timeout_ms,
+        )
+
+        if label in self.RECALL_CHOICE_TO_PILLARS:
+            laya_pillars = list(self.RECALL_CHOICE_TO_PILLARS[label])
+            if conf < 0.45:
+                merged = list(dict.fromkeys(laya_pillars + heuristic_pillars))
+                logger.debug(f"Laya recall intent (low-conf {label}={conf:.2f}) merged -> {merged}")
+                return merged
+            logger.debug(f"Laya recall intent ({label}={conf:.2f}) -> {laya_pillars}")
+            return laya_pillars
+
+        return heuristic_pillars
 
 
 laya_engine = LayaDecisionEngine()

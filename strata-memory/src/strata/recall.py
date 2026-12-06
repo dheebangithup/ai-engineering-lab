@@ -158,15 +158,20 @@ def build_xml_context(
 async def memory_recall_internal(req: RecallRequest) -> RecallResponse:
     """Executes deterministic recall across requested pillars in a single round trip."""
     embedder = LocalEmbedder.get_instance()
-    query_embedding = await embedder.embed_one(req.query)
 
     # Retrieval Policy Gate: If pillars not specified or set to 'auto', dynamically route using Laya intent classification
+    # Run query embedding and Laya --choice intent classification in parallel to overlap latency.
     if not req.pillars or "auto" in req.pillars:
-        dynamic_pillars = laya_engine.classify_query_intent(req.query)
+        query_embedding, dynamic_pillars = await asyncio.gather(
+            embedder.embed_one(req.query),
+            laya_engine.classify_query_intent_async(req.query),
+        )
         pillars = set(dynamic_pillars)
     elif "all" in req.pillars:
+        query_embedding = await embedder.embed_one(req.query)
         pillars = {"semantic", "episodic", "procedural", "entity"}
     else:
+        query_embedding = await embedder.embed_one(req.query)
         pillars = set(req.pillars)
     tasks = []
 

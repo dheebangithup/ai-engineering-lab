@@ -274,3 +274,154 @@ async def test_signal_gate_and_fact_reaffirmation_e2e():
         await svc_memory_purge_namespace(namespace=test_ns, confirm=True)
         await close_db_pool()
 
+
+@pytest.mark.asyncio
+async def test_ask_laya_model_parses_spinner_output(monkeypatch):
+    """Verify ask_laya_model strips Ollama spinner characters and extracts choice + confidence."""
+    from unittest.mock import AsyncMock
+    import strata.laya.decision_engine as de
+
+    class FakeProc:
+        async def communicate(self, input=None):
+            return (b"\xe2\xa0\x99 \xe2\xa0\xb9 \xe2\xa0\xb8 semantic_entity  46%\n", b"")
+
+    monkeypatch.setattr(de.asyncio, "create_subprocess_exec", AsyncMock(return_value=FakeProc()))
+    label, conf = await de.ask_laya_model(
+        question="Which pillars?",
+        text="Where does Alice work?",
+        choices=laya_engine.RECALL_INTENT_CHOICES,
+    )
+    assert label == "semantic_entity"
+    assert abs(conf - 0.46) < 1e-6
+
+
+@pytest.mark.asyncio
+async def test_classify_query_intent_async_choices_and_fallback(monkeypatch):
+    """Verify Laya --choice routing, low-confidence heuristic union, and timeout fallback."""
+    from unittest.mock import AsyncMock
+    import strata.laya.decision_engine as de
+
+    # 1. High confidence Laya choice across all 5 combinations
+    for choice_key, expected_pillars in [
+        ("semantic", ["semantic"]),
+        ("semantic_entity", ["semantic", "entity"]),
+        ("semantic_procedural", ["semantic", "procedural"]),
+        ("semantic_episodic", ["semantic", "episodic"]),
+        ("all", ["semantic", "episodic", "procedural", "entity"]),
+    ]:
+        monkeypatch.setattr(de, "ask_laya_model", AsyncMock(return_value=(choice_key, 0.78)))
+        pillars = await laya_engine.classify_query_intent_async("Sample query", mode="hybrid")
+        assert pillars == expected_pillars
+
+    # 2. Low confidence Laya choice merges with heuristic
+    monkeypatch.setattr(de, "ask_laya_model", AsyncMock(return_value=("semantic", 0.33)))
+    pillars_low = await laya_engine.classify_query_intent_async("How do I deploy Strata?", mode="hybrid")
+    assert "semantic" in pillars_low and "procedural" in pillars_low
+
+    # 3. Timeout/None falls back to heuristic
+    monkeypatch.setattr(de, "ask_laya_model", AsyncMock(return_value=(None, 0.0)))
+    pillars_fallback = await laya_engine.classify_query_intent_async("Who maintains the auth service?", mode="hybrid")
+    assert "entity" in pillars_fallback
+
+
+@pytest.mark.asyncio
+async def test_auto_recall_across_all_four_pillars_e2e():
+    """E2E test: store explicit records in all 4 pillars and verify auto-mode recall retrieves semantic, entity, procedural, and episodic."""
+    from uuid import uuid4
+    from strata.db import close_db_pool, get_db_pool
+    from strata.service import (
+        svc_memory_purge_namespace,
+        svc_memory_recall,
+        svc_memory_store_explicit,
+    )
+
+    test_ns = f"test_auto_recall_{uuid4().hex[:8]}"
+    await get_db_pool()
+
+    try:
+        # Seed all 4 pillars explicitly (zero-LLM)
+        await svc_memory_store_explicit(
+            pillar="semantic",
+            payload={
+                "summary": "Strata uses Neon Serverless PostgreSQL in ap-southeast-1.",
+                "tags": ["neon", "database"],
+                "confidence": 1.0,
+            },
+            namespace=test_ns,
+        )
+        await svc_memory_store_explicit(
+            pillar="entity",
+            payload={
+                "source_name": "Alice",
+                "source_type": "person",
+                "source_summary": "Backend engineer",
+                "relation_type": "MAINTAINS",
+                "target_name": "AuthService",
+                "target_type": "service",
+                "target_summary": "Authentication microservice",
+                "fact_summary": "Alice maintains AuthService",
+            },
+            namespace=test_ns,
+        )
+        await svc_memory_store_explicit(
+            pillar="procedural",
+            payload={
+                "name": "deploy_neon_schema",
+                "description": "How to run Neon database schema migrations",
+                "trigger_condition": "When applying SQL schema migrations to Neon",
+                "steps": ["Export DIRECT_DATABASE_URL", "Run strata-migrate"],
+                "prerequisites": {"ssl": "require"},
+            },
+            namespace=test_ns,
+        )
+        await svc_memory_store_explicit(
+            pillar="episodic",
+            payload={
+                "summary": "Staging deployment failed yesterday with an SSL handshake timeout.",
+                "situation": "Deploying release v1.2 to staging",
+                "action_taken": "Ran deploy script against Neon",
+                "outcome": "SSL handshake timeout error",
+                "success": False,
+                "tags": ["deploy", "failure"],
+            },
+            namespace=test_ns,
+        )
+
+        # 1. Semantic auto-recall
+        res_sem = await svc_memory_recall(
+            query="What database region does Strata use?",
+            namespace=test_ns,
+            pillars=None,
+        )
+        assert any("ap-southeast-1" in s.summary for s in res_sem.semantic)
+
+        # 2. Semantic + Entity auto-recall
+        res_ent = await svc_memory_recall(
+            query="Who maintains AuthService?",
+            namespace=test_ns,
+            pillars=None,
+        )
+        assert any(e.source_name == "Alice" and e.target_name == "AuthService" for e in res_ent.entities)
+
+        # 3. Semantic + Procedural auto-recall
+        res_proc = await svc_memory_recall(
+            query="How do I run Neon database schema migrations?",
+            namespace=test_ns,
+            pillars=None,
+        )
+        assert any(p.name == "deploy_neon_schema" for p in res_proc.procedural)
+
+        # 4. Semantic + Episodic auto-recall
+        res_epi = await svc_memory_recall(
+            query="What failed in yesterday's staging deployment?",
+            namespace=test_ns,
+            pillars=None,
+        )
+        assert any("SSL handshake timeout" in ep.summary for ep in res_epi.episodic)
+
+    finally:
+        await svc_memory_purge_namespace(namespace=test_ns, confirm=True)
+        await close_db_pool()
+
+
+
